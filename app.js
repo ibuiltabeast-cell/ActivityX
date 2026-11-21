@@ -121,7 +121,7 @@ function init() {
   applyDayProgress();
   ensureCurrentDay();
   resumeIfRunning();
-  render();
+  if (activities.length) render();
   pullActivities();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -431,6 +431,7 @@ async function pullActivities() {
     console.error('Could not load synced activities', e);
   } finally {
     finishRemoteCheck();
+    render();
   }
 }
 
