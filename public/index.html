@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet" />
 </head>
 
-<body>
+<body class="work-focus">
   <div class="app-container">
     <!-- Header -->
     <header class="app-header">
@@ -29,23 +29,14 @@
       </div>
     </header>
 
-    <div class="view-bar">
-      <nav class="view-tabs" aria-label="Views">
-        <button type="button" class="view-tab active" data-view="tracker">Tracker</button>
-        <button type="button" class="view-tab" data-view="work">WORK</button>
-        <button type="button" class="view-tab" data-view="todo">To-do</button>
-        <button type="button" class="view-tab" data-view="history">History</button>
-      </nav>
-      <label class="scope-switch">
-        <span class="scope-switch-label">View</span>
-        <select id="scopeSelect" aria-label="Activity set">
-          <option value="daily">Daily Work</option>
-          <option value="global">Global Activities</option>
-        </select>
-      </label>
-    </div>
+    <nav class="view-tabs" aria-label="Views">
+      <button type="button" class="view-tab" data-view="tracker">Tracker</button>
+      <button type="button" class="view-tab active" data-view="work">WORK</button>
+      <button type="button" class="view-tab" data-view="todo">To-do</button>
+      <button type="button" class="view-tab" data-view="history">History</button>
+    </nav>
 
-    <div id="trackerView">
+    <div id="trackerView" class="hidden">
     <!-- Stats Overview -->
     <section class="stats-grid">
       <div class="stat-card">
@@ -63,20 +54,6 @@
       <div class="stat-card">
         <span class="stat-label">Completion Rate</span>
         <span class="stat-value" id="statRate">0%</span>
-      </div>
-    </section>
-
-    <!-- Category Distribution Bar -->
-    <section class="card distribution-card">
-      <div class="dist-header">
-        <span class="dist-title">Category Time Breakdown</span>
-        <span id="totalHoursLabel" class="dist-total">0h 0m total</span>
-      </div>
-      <div class="progress-bar-container" id="distributionBar">
-        <!-- Colored progress segments injected via JS -->
-      </div>
-      <div class="category-legend" id="categoryLegend">
-        <!-- Legend items injected via JS -->
       </div>
     </section>
 
@@ -108,8 +85,8 @@
     <main class="main-content">
       <!-- Activity Creation Form -->
       <section class="card form-card">
-        <h2 id="formHeading">Add daily activity</h2>
-        <p class="section-note" id="formNote">Activities repeat every day. Checking one off records it for today, then it resets overnight.</p>
+        <h2>Add activity</h2>
+        <p class="section-note">Daily activities reset overnight. General activities keep the time you log until you mark them complete.</p>
         <form id="activityForm">
           <div class="form-group">
             <label for="activityTitle">Activity Name</label>
@@ -117,34 +94,29 @@
               required autocomplete="off" />
           </div>
 
-          <div class="form-row">
-            <div class="form-group">
-              <label for="activityCategory">Category</label>
-              <select id="activityCategory">
-                <option value="Work">💼 Work</option>
-                <option value="Fitness">🏃 Fitness</option>
-                <option value="Study">📚 Study</option>
-                <option value="Creative">🎨 Creative</option>
-                <option value="Personal">🌱 Personal</option>
-              </select>
-            </div>
+          <div class="form-group">
+            <label for="activityKind">Type</label>
+            <select id="activityKind">
+              <option value="daily">Daily</option>
+              <option value="general">General</option>
+            </select>
+          </div>
 
-            <div class="form-group">
-              <label for="activityDuration">Duration (minutes)</label>
-              <div class="duration-input-wrapper">
-                <input type="number" id="activityDuration" min="1" max="720" placeholder="30" value="30" required />
-              </div>
-              <div class="duration-chips">
-                <button type="button" class="preset-chip" data-time="15">+15m</button>
-                <button type="button" class="preset-chip" data-time="30">+30m</button>
-                <button type="button" class="preset-chip" data-time="45">+45m</button>
-                <button type="button" class="preset-chip" data-time="60">+60m</button>
-              </div>
+          <div class="form-group" id="durationFields">
+            <label for="activityDuration">Duration (minutes)</label>
+            <div class="duration-input-wrapper">
+              <input type="number" id="activityDuration" min="1" max="720" placeholder="30" value="30" required />
+            </div>
+            <div class="duration-chips">
+              <button type="button" class="preset-chip" data-time="15">+15m</button>
+              <button type="button" class="preset-chip" data-time="30">+30m</button>
+              <button type="button" class="preset-chip" data-time="45">+45m</button>
+              <button type="button" class="preset-chip" data-time="60">+60m</button>
             </div>
           </div>
 
           <button type="submit" class="primary-btn">
-            <span id="formSubmitLabel">+ Add daily activity</span>
+            <span>+ Add activity</span>
           </button>
         </form>
       </section>
@@ -152,7 +124,7 @@
       <!-- Activity List Section -->
       <section class="card list-card">
         <div class="list-header">
-          <h2 id="listHeading">Daily</h2>
+          <h2>Activities</h2>
           <div class="controls-bar">
             <!-- Search -->
             <div class="search-box">
@@ -244,7 +216,8 @@
       </div>
     </section>
 
-    <section id="workView" class="work-view hidden" aria-label="WORK">
+    <section id="workView" class="work-view" aria-label="WORK">
+      <button type="button" id="workMenuBtn" class="work-menu-btn">Menu</button>
       <div class="work-intro">
         <h2>WORK</h2>
         <p>Start an activity. The countdown and progress bar run until the planned time is finished.</p>

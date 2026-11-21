@@ -6,6 +6,19 @@ const CORS_HEADERS = {
 
 const STORAGE_KEY = 'user_activities';
 
+const SAMPLE_TITLES = [
+  '30-minute cardio & stretch workout',
+  'Code review for team pull requests',
+  'Explore modern web app architecture'
+];
+
+function isSampleList(list) {
+  if (!Array.isArray(list) || list.length !== SAMPLE_TITLES.length) return false;
+  const titles = list.map((item) => item && item.title).sort();
+  const sample = SAMPLE_TITLES.slice().sort();
+  return titles.every((title, index) => title === sample[index]);
+}
+
 export function resolveRecord(current, payload) {
   const activities = Array.isArray(payload) ? payload : payload && payload.activities;
   if (!Array.isArray(activities)) {
@@ -14,6 +27,17 @@ export function resolveRecord(current, payload) {
 
   const updatedAt = (payload && !Array.isArray(payload) && payload.updatedAt) || new Date().toISOString();
   if (current && current.updatedAt && updatedAt < current.updatedAt) {
+    return {
+      conflict: true,
+      status: 409,
+      record: current
+    };
+  }
+
+  const currentActivities = current && Array.isArray(current.activities) ? current.activities : [];
+  const allowEmpty = Boolean(payload && !Array.isArray(payload) && payload.allowEmpty);
+  const replacesRealList = currentActivities.length > 0 && !isSampleList(currentActivities) && (activities.length === 0 || isSampleList(activities));
+  if (replacesRealList && !(activities.length === 0 && allowEmpty)) {
     return {
       conflict: true,
       status: 409,

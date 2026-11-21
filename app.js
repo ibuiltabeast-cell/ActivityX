@@ -3,7 +3,6 @@ const STORAGE_KEY = 'activity_tracker_items';
 const THEME_KEY = 'activity_tracker_theme';
 const VIEW_KEY = 'activity_tracker_view';
 const UPDATED_KEY = 'activity_tracker_updated_at';
-const SCOPE_KEY = 'activity_tracker_scope';
 
 const defaultActivities = [
   {
@@ -32,14 +31,6 @@ const defaultActivities = [
   }
 ];
 
-const CATEGORY_COLORS = {
-  Work: 'var(--cat-work)',
-  Fitness: 'var(--cat-fitness)',
-  Study: 'var(--cat-study)',
-  Creative: 'var(--cat-creative)',
-  Personal: 'var(--cat-personal)'
-};
-
 // App State
 let days = {};
 let history = {};
@@ -47,13 +38,14 @@ let todos = [];
 let activeDate = todayKey();
 let calendarCursor = new Date();
 let selectedHistoryDate = todayKey();
-let activityScope = localStorage.getItem(SCOPE_KEY) === 'global' ? 'global' : 'daily';
 let activities = loadActivities();
 let activitiesUpdatedAt = localStorage.getItem(UPDATED_KEY) || '';
 let currentFilter = 'all';
 let searchQuery = '';
-const savedView = localStorage.getItem(VIEW_KEY);
-let currentView = ['work', 'todo', 'history'].includes(savedView) ? savedView : 'tracker';
+let currentView = 'work';
+let remoteChecked = false;
+let pushAfterSync = false;
+let allowEmptyPush = false;
 let tickerId = null;
 let pushTimer = null;
 
@@ -69,8 +61,8 @@ let activeTimer = {
 // DOM Elements
 const activityForm = document.getElementById('activityForm');
 const activityTitleInput = document.getElementById('activityTitle');
-const activityCategoryInput = document.getElementById('activityCategory');
 const activityDurationInput = document.getElementById('activityDuration');
+const durationFields = document.getElementById('durationFields');
 const activityList = document.getElementById('activityList');
 const emptyState = document.getElementById('emptyState');
 const searchInput = document.getElementById('searchInput');
@@ -84,10 +76,6 @@ const statTotal = document.getElementById('statTotal');
 const statCompleted = document.getElementById('statCompleted');
 const statTime = document.getElementById('statTime');
 const statRate = document.getElementById('statRate');
-const totalHoursLabel = document.getElementById('totalHoursLabel');
-const distributionBar = document.getElementById('distributionBar');
-const categoryLegend = document.getElementById('categoryLegend');
-
 // Timer Elements
 const timerSection = document.getElementById('timerSection');
 const timerActivityTitle = document.getElementById('timerActivityTitle');
@@ -120,13 +108,8 @@ const calendarGrid = document.getElementById('calendarGrid');
 const historyDateLabel = document.getElementById('historyDateLabel');
 const historyList = document.getElementById('historyList');
 const historyEmpty = document.getElementById('historyEmpty');
-const scopeSelect = document.getElementById('scopeSelect');
-const formHeading = document.getElementById('formHeading');
-const formNote = document.getElementById('formNote');
-const formSubmitLabel = document.getElementById('formSubmitLabel');
-const listHeading = document.getElementById('listHeading');
-const statCompletedLabel = document.getElementById('statCompletedLabel');
-const statTimeLabel = document.getElementById('statTimeLabel');
+const activityKindInput = document.getElementById('activityKind');
+const workMenuBtn = document.getElementById('workMenuBtn');
 const weekSummary = document.getElementById('weekSummary');
 const weekRangeLabel = document.getElementById('weekRangeLabel');
 
@@ -136,11 +119,9 @@ function init() {
   setupEventListeners();
   setView(currentView);
   applyDayProgress();
-  const rolled = ensureCurrentDay();
+  ensureCurrentDay();
   resumeIfRunning();
-  setActivityScope(activityScope);
   render();
-  if (rolled) saveActivities();
   pullActivities();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') {
@@ -148,7 +129,7 @@ function init() {
       pullActivities();
     }
   });
-  setInterval(pullActivities, 15000);
+  setInterval(pullActivities, 3000);
   setInterval(checkDay, 30000);
 }
 
@@ -160,44 +141,32 @@ function todayKey(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-function isGlobal(act) {
-  return act && act.scope === 'global';
+function isGeneral(act) {
+  return Boolean(act && (act.scope === 'general' || act.scope === 'global'));
 }
 
-function matchesScope(act) {
-  return activityScope === 'global' ? isGlobal(act) : !isGlobal(act);
-}
-
-function scopedActivities() {
-  return activities.filter(matchesScope);
-}
-
-function setActivityScope(scope) {
-  activityScope = scope === 'global' ? 'global' : 'daily';
-  localStorage.setItem(SCOPE_KEY, activityScope);
-  if (scopeSelect) scopeSelect.value = activityScope;
-  const global = activityScope === 'global';
-  formHeading.textContent = global ? 'Add global activity' : 'Add daily activity';
-  formNote.textContent = global
-    ? 'Global activities stay in your log. Use them for a job, volunteering, or anything you track over time.'
-    : 'Activities repeat every day. Checking one off records it for today, then it resets overnight.';
-  formSubmitLabel.textContent = global ? '+ Add global activity' : '+ Add daily activity';
-  listHeading.textContent = global ? 'Global' : 'Daily';
-  statCompletedLabel.textContent = 'Done today';
-  statTimeLabel.textContent = global ? 'Time logged' : 'Total Time';
-  clearCompletedBtn.classList.toggle('hidden', global);
-  render();
-}
-
-function logGlobalSeconds(act, seconds) {
+function logGeneralSeconds(act, seconds) {
   const amount = Math.round(Number(seconds) || 0);
-  if (!isGlobal(act) || amount <= 0) return;
+  if (!isGeneral(act) || amount <= 0) return;
   if (!Array.isArray(act.sessions)) act.sessions = [];
   act.sessions.push({ date: activeDate, seconds: amount, at: new Date().toISOString() });
 }
 
 function loggedSeconds(act) {
   return (act.sessions || []).reduce((sum, session) => sum + (Number(session.seconds) || 0), 0);
+}
+
+function accumulatedSeconds(act) {
+  let total = loggedSeconds(act);
+  if (act && act.running && act.runningSince) {
+    const started = Date.parse(act.runningSince);
+    if (Number.isFinite(started)) total += Math.max(0, Math.floor((Date.now() - started) / 1000));
+  }
+  if (act && act.overtimeRunning && act.overtimeSince) {
+    const started = Date.parse(act.overtimeSince);
+    if (Number.isFinite(started)) total += Math.max(0, Math.floor((Date.now() - started) / 1000));
+  }
+  return total;
 }
 
 function formatHours(totalSeconds) {
@@ -212,14 +181,14 @@ function normalizeActivity(act) {
     id: act.id,
     title: act.title,
     category: act.category || 'Personal',
-    duration: Number(act.duration) || 25,
+    duration: isGeneral(act) ? (Number(act.duration) || 0) : (Number(act.duration) || 25),
     createdAt: act.createdAt || new Date().toISOString(),
     completed: Boolean(act.completed),
     completedAt: act.completedAt || (act.completed ? act.createdAt : null),
     remainingSeconds: act.remainingSeconds ?? null,
     running: Boolean(act.running),
     runningSince: act.runningSince || null,
-    scope: act.scope === 'global' ? 'global' : 'daily',
+    scope: isGeneral(act) ? 'general' : 'daily',
     sessions: Array.isArray(act.sessions) ? act.sessions : [],
     overtimeSeconds: Number(act.overtimeSeconds) || 0,
     overtimeRunning: Boolean(act.overtimeRunning),
@@ -228,14 +197,27 @@ function normalizeActivity(act) {
 }
 
 function templateOf(act) {
-  return {
+  const base = {
     id: act.id,
     title: act.title,
     category: act.category,
     duration: act.duration,
     createdAt: act.createdAt,
-    scope: act.scope === 'global' ? 'global' : 'daily',
+    scope: isGeneral(act) ? 'general' : 'daily',
     sessions: Array.isArray(act.sessions) ? act.sessions : []
+  };
+  if (!isGeneral(act)) return base;
+  return {
+    ...base,
+    completed: Boolean(act.completed),
+    completedAt: act.completedAt || null,
+    remainingSeconds: act.remainingSeconds ?? null,
+    running: Boolean(act.running),
+    runningSince: act.runningSince || null,
+    overtimeSeconds: Number(act.overtimeSeconds) || 0,
+    overtimeRunning: Boolean(act.overtimeRunning),
+    overtimeSince: act.overtimeSince || null,
+    updatedAt: act.updatedAt || null
   };
 }
 
@@ -254,6 +236,7 @@ function applyDayProgress() {
   const day = days[activeDate];
   if (!day) return;
   activities.forEach((act) => {
+    if (isGeneral(act)) return;
     const saved = day[act.id];
     if (!saved) {
       resetDailyProgress(act);
@@ -273,6 +256,7 @@ function applyDayProgress() {
 function snapshotActiveDay() {
   const day = {};
   activities.forEach((act) => {
+    if (isGeneral(act)) return;
     day[act.id] = {
       completed: Boolean(act.completed),
       completedAt: act.completedAt || null,
@@ -288,17 +272,21 @@ function snapshotActiveDay() {
 }
 
 function rebuildHistoryForActiveDate() {
+  const previous = Array.isArray(history[activeDate]) ? history[activeDate] : [];
+  const kept = previous.filter((item) => item && (item.scope === 'general' || item.scope === 'global'));
   const done = activities
-    .filter((act) => act.completed)
+    .filter((act) => act.completed && !isGeneral(act))
     .map((act) => ({
       id: act.id,
       title: act.title,
       category: act.category,
       duration: act.duration,
-      scope: act.scope === 'global' ? 'global' : 'daily',
+      scope: 'daily',
       completedAt: act.completedAt || new Date().toISOString()
     }));
-  if (done.length) history[activeDate] = done;
+  const seen = new Set(done.map((item) => item.id));
+  const merged = done.concat(kept.filter((item) => item && !seen.has(item.id)));
+  if (merged.length) history[activeDate] = merged;
   else delete history[activeDate];
 }
 
@@ -311,13 +299,16 @@ function ensureCurrentDay() {
   }
 
   activities.forEach((act) => {
+    if (isGeneral(act)) return;
     if (act.running || act.overtimeRunning) freezeActivity(act);
   });
   snapshotActiveDay();
   rebuildHistoryForActiveDate();
   activeDate = today;
   selectedHistoryDate = today;
-  activities.forEach(resetDailyProgress);
+  activities.forEach((act) => {
+    if (!isGeneral(act)) resetDailyProgress(act);
+  });
   snapshotActiveDay();
   rebuildHistoryForActiveDate();
   return true;
@@ -344,7 +335,7 @@ function stateBundle() {
 function loadActivities() {
   try {
     const data = localStorage.getItem(STORAGE_KEY);
-    if (!data) return defaultActivities.map(normalizeActivity);
+    if (!data) return [];
     const parsed = JSON.parse(data);
     if (Array.isArray(parsed)) {
       activeDate = todayKey();
@@ -360,7 +351,7 @@ function loadActivities() {
   } catch (e) {
     console.error('Error loading data from localStorage', e);
   }
-  return defaultActivities.map(normalizeActivity);
+  return [];
 }
 
 function saveActivities() {
@@ -395,8 +386,19 @@ function writeRemoteSnapshot(body, updatedAt) {
 }
 
 function schedulePush() {
+  if (!remoteChecked) {
+    pushAfterSync = true;
+    return;
+  }
   clearTimeout(pushTimer);
   pushTimer = setTimeout(pushActivities, 250);
+}
+
+function finishRemoteCheck() {
+  remoteChecked = true;
+  if (!pushAfterSync) return;
+  pushAfterSync = false;
+  schedulePush();
 }
 
 async function pushActivities() {
@@ -405,7 +407,11 @@ async function pushActivities() {
     const response = await fetch('/api/activities', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ updatedAt: sentAt, ...stateBundle() })
+      body: JSON.stringify({
+        updatedAt: sentAt,
+        allowEmpty: allowEmptyPush && activities.length === 0,
+        ...stateBundle()
+      })
     });
     if (response.status === 409) {
       const body = await response.json();
@@ -423,6 +429,8 @@ async function pullActivities() {
     applyRemote(await response.json());
   } catch (e) {
     console.error('Could not load synced activities', e);
+  } finally {
+    finishRemoteCheck();
   }
 }
 
@@ -438,14 +446,22 @@ function applyRemote(body) {
   }
 
   const remoteAt = body.updatedAt || '';
+  const remoteEmpty = body.activities.length === 0;
+  const localEmpty = activities.length === 0;
+  if (remoteEmpty && !localEmpty) {
+    if (!remoteAt || !activitiesUpdatedAt || activitiesUpdatedAt >= remoteAt) schedulePush();
+    return;
+  }
+  if (localEmpty && !remoteEmpty) {
+    writeRemoteSnapshot(body, remoteAt);
+    resumeIfRunning();
+    render();
+    return;
+  }
   const remoteIsNewer = !hasStamp || (remoteAt && remoteAt > activitiesUpdatedAt);
   if (remoteAt && hasStamp && remoteAt <= activitiesUpdatedAt) return;
   if (!remoteIsNewer) return;
-  if (!hasStamp && body.activities.length === 0 && hasLocalSave) {
-    schedulePush();
-    return;
-  }
-  if (!hasStamp && body.activities.length === 0) return;
+  if (!hasStamp && remoteEmpty && hasLocalSave) return;
 
   writeRemoteSnapshot(body, remoteAt);
   resumeIfRunning();
@@ -477,13 +493,26 @@ function toggleTheme() {
   setTheme(currentTheme === 'dark' ? 'light' : 'dark');
 }
 
+let chromeTimer = null;
+
+function revealWorkMenu() {
+  if (currentView !== 'work') return;
+  document.body.classList.add('work-chrome');
+  clearTimeout(chromeTimer);
+  chromeTimer = setTimeout(() => {
+    if (currentView === 'work') document.body.classList.remove('work-chrome');
+  }, 3500);
+}
+
 function setView(view) {
   currentView = ['work', 'todo', 'history'].includes(view) ? view : 'tracker';
-  localStorage.setItem(VIEW_KEY, currentView);
+  clearTimeout(chromeTimer);
   trackerView.classList.toggle('hidden', currentView !== 'tracker');
   workView.classList.toggle('hidden', currentView !== 'work');
   todoView.classList.toggle('hidden', currentView !== 'todo');
   historyView.classList.toggle('hidden', currentView !== 'history');
+  document.body.classList.toggle('work-focus', currentView === 'work');
+  if (currentView !== 'work') document.body.classList.remove('work-chrome');
   viewTabs.forEach((tab) => {
     tab.classList.toggle('active', tab.getAttribute('data-view') === currentView);
   });
@@ -545,9 +574,15 @@ function setupEventListeners() {
 
   presetChips.forEach((chip) => {
     chip.addEventListener('click', () => {
+      if (durationFields && durationFields.classList.contains('is-disabled')) return;
       activityDurationInput.value = chip.getAttribute('data-time');
     });
   });
+
+  if (activityKindInput) {
+    activityKindInput.addEventListener('change', syncDurationFields);
+    syncDurationFields();
+  }
 
   // Timer controls
   timerStartBtn.addEventListener('click', toggleTimer);
@@ -575,28 +610,62 @@ function setupEventListeners() {
     renderCalendar();
   });
 
-  scopeSelect.addEventListener('change', () => setActivityScope(scopeSelect.value));
+  if (workMenuBtn) {
+    workMenuBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (document.body.classList.contains('work-chrome')) {
+        clearTimeout(chromeTimer);
+        document.body.classList.remove('work-chrome');
+        return;
+      }
+      revealWorkMenu();
+    });
+  }
+  document.addEventListener('click', (event) => {
+    if (currentView !== 'work') return;
+    if (event.target.closest('.work-card, .view-tab, .work-menu-btn, .theme-btn')) return;
+    revealWorkMenu();
+  });
+  window.addEventListener('scroll', () => {
+    if (currentView === 'work') revealWorkMenu();
+  }, { passive: true });
+  document.addEventListener('touchstart', (event) => {
+    if (currentView !== 'work') return;
+    const y = event.touches && event.touches[0] ? event.touches[0].clientY : 999;
+    if (y < 36) revealWorkMenu();
+  }, { passive: true });
 }
 
 // --- Activity Actions ---
+function syncDurationFields() {
+  const general = activityKindInput && activityKindInput.value === 'general';
+  if (!durationFields || !activityDurationInput) return;
+  durationFields.classList.toggle('is-disabled', general);
+  activityDurationInput.disabled = general;
+  activityDurationInput.required = !general;
+  durationFields.querySelectorAll('button').forEach((button) => {
+    button.disabled = general;
+  });
+}
+
 function handleAddActivity() {
   const title = activityTitleInput.value.trim();
-  const category = activityCategoryInput.value;
   const duration = parseInt(activityDurationInput.value, 10);
+  const general = activityKindInput && activityKindInput.value === 'general';
 
   if (!title) return;
 
   const newActivity = {
     id: 'act-' + Date.now(),
     title,
-    category,
-    duration: isNaN(duration) || duration < 1 ? 30 : duration,
+    category: '',
+    duration: general ? 0 : (isNaN(duration) || duration < 1 ? 30 : duration),
     completed: false,
     completedAt: null,
     remainingSeconds: null,
     running: false,
     runningSince: null,
-    scope: activityScope,
+    scope: general ? 'general' : 'daily',
     sessions: [],
     overtimeSeconds: 0,
     overtimeRunning: false,
@@ -614,12 +683,31 @@ function handleAddActivity() {
   render();
 }
 
+function syncGeneralHistory(act) {
+  if (!isGeneral(act)) return;
+  const list = (Array.isArray(history[activeDate]) ? history[activeDate] : []).filter((item) => item.id !== act.id);
+  if (act.completed) {
+    list.push({
+      id: act.id,
+      title: act.title,
+      category: act.category,
+      duration: act.duration,
+      scope: 'general',
+      completedAt: act.completedAt || new Date().toISOString()
+    });
+  }
+  if (list.length) history[activeDate] = list;
+  else delete history[activeDate];
+}
+
 function toggleActivity(id) {
   const act = findActivity(id);
   if (!act) return;
   if (!act.completed && act.running) freezeActivity(act);
   act.completed = !act.completed;
   act.completedAt = act.completed ? new Date().toISOString() : null;
+  if (act.completed) act.running = false;
+  syncGeneralHistory(act);
   saveActivities();
   render();
 }
@@ -629,12 +717,13 @@ function deleteActivity(id) {
     closeTimer();
   }
   activities = activities.filter((item) => item.id !== id);
+  if (activities.length === 0) allowEmptyPush = true;
   saveActivities();
   render();
 }
 
 function handleClearCompleted() {
-  const completed = activities.filter((act) => matchesScope(act) && act.completed);
+  const completed = activities.filter((act) => !isGeneral(act) && act.completed);
   if (completed.length === 0) return;
 
   if (confirm(`Reset today's progress for ${completed.length} finished activit${completed.length > 1 ? 'ies' : 'y'}?`)) {
@@ -731,12 +820,12 @@ function freezeActivity(act) {
   if (act.running && act.runningSince) {
     const started = Date.parse(act.runningSince);
     const elapsed = Number.isFinite(started) ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
-    logGlobalSeconds(act, elapsed);
+    logGeneralSeconds(act, elapsed);
   }
   if (act.overtimeRunning) {
     const extra = liveOvertime(act) - (Number(act.overtimeSeconds) || 0);
     act.overtimeSeconds = liveOvertime(act);
-    logGlobalSeconds(act, extra);
+    logGeneralSeconds(act, extra);
     act.overtimeRunning = false;
     act.overtimeSince = null;
   }
@@ -785,13 +874,13 @@ function stopTickerIfIdle() {
 function tickActivities() {
   let finishedTitle = null;
   activities.forEach((act) => {
-    if (!act.running) return;
+    if (!act.running || isGeneral(act)) return;
     const remaining = liveRemaining(act);
     if (remaining > 0) return;
     if (act.runningSince) {
       const started = Date.parse(act.runningSince);
       const elapsed = Number.isFinite(started) ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
-      logGlobalSeconds(act, elapsed);
+      logGeneralSeconds(act, elapsed);
     }
     act.remainingSeconds = 0;
     act.running = false;
@@ -799,6 +888,7 @@ function tickActivities() {
     act.completed = true;
     act.completedAt = new Date().toISOString();
     act.updatedAt = act.completedAt;
+    syncGeneralHistory(act);
     finishedTitle = act.title;
   });
 
@@ -817,7 +907,7 @@ function tickActivities() {
 function resumeIfRunning() {
   let changed = false;
   activities.forEach((act) => {
-    if (!act.running) return;
+    if (!act.running || isGeneral(act)) return;
     if (liveRemaining(act) > 0) return;
     act.remainingSeconds = 0;
     act.running = false;
@@ -973,7 +1063,7 @@ function creditFiveMinutes(activityId) {
   if (isWorkFinished(act)) {
     act.overtimeSeconds = liveOvertime(act) + (5 * 60);
     if (act.overtimeRunning) act.overtimeSince = new Date().toISOString();
-    logGlobalSeconds(act, 5 * 60);
+    logGeneralSeconds(act, 5 * 60);
     act.updatedAt = new Date().toISOString();
     saveActivities();
     updateTimerDisplay();
@@ -989,7 +1079,7 @@ function creditFiveMinutes(activityId) {
   const next = remaining - credited;
   act.remainingSeconds = next;
   act.updatedAt = new Date().toISOString();
-  logGlobalSeconds(act, credited);
+  logGeneralSeconds(act, credited);
 
   if (act.running) {
     act.runningSince = next > 0 ? act.updatedAt : null;
@@ -1001,6 +1091,7 @@ function creditFiveMinutes(activityId) {
     act.runningSince = null;
     act.completed = true;
     act.completedAt = act.updatedAt;
+    syncGeneralHistory(act);
     stopTickerIfIdle();
   }
 
@@ -1017,6 +1108,7 @@ function creditFiveMinutes(activityId) {
 }
 
 function isWorkFinished(act) {
+  if (isGeneral(act)) return Boolean(act.completed);
   return Boolean(act.completed) || storedRemaining(act) === 0;
 }
 
@@ -1034,7 +1126,7 @@ function toggleOvertime(activityId) {
   if (act.overtimeRunning) {
     const extra = Math.max(0, liveOvertime(act) - (Number(act.overtimeSeconds) || 0));
     act.overtimeSeconds = liveOvertime(act);
-    logGlobalSeconds(act, extra);
+    logGeneralSeconds(act, extra);
     act.overtimeRunning = false;
     act.overtimeSince = null;
     stopTickerIfIdle();
@@ -1067,9 +1159,26 @@ function startWork(activityId) {
     if (other.running) freezeActivity(other);
   });
 
+  const startedAt = new Date().toISOString();
+  if (isGeneral(act)) {
+    act.remainingSeconds = null;
+    act.running = true;
+    act.runningSince = startedAt;
+    act.updatedAt = startedAt;
+    activeTimer.activityId = act.id;
+    activeTimer.totalSeconds = 0;
+    activeTimer.remainingSeconds = 0;
+    activeTimer.isRunning = true;
+    timerActivityTitle.textContent = act.title;
+    saveActivities();
+    ensureTicker();
+    updateTimerDisplay();
+    renderActivities();
+    return;
+  }
+
   let remaining = liveRemaining(act);
   if (remaining <= 0) remaining = totalSecondsFor(act);
-  const startedAt = new Date().toISOString();
   act.remainingSeconds = remaining;
   act.running = true;
   act.runningSince = startedAt;
@@ -1096,9 +1205,11 @@ function stopWork() {
 }
 
 function workRank(act) {
-  if (isWorkFinished(act)) return 2;
-  if (act.running || hasSavedProgress(act)) return 0;
-  return 1;
+  if (act.running) return 0;
+  if (isGeneral(act)) return isWorkFinished(act) ? 5 : 4;
+  if (hasSavedProgress(act)) return 1;
+  if (isWorkFinished(act)) return 3;
+  return 2;
 }
 
 function compareWork(a, b) {
@@ -1111,7 +1222,7 @@ function compareWork(a, b) {
 
 function renderWork() {
   workList.innerHTML = '';
-  const visible = scopedActivities().sort(compareWork);
+  const visible = activities.slice().sort(compareWork);
 
   if (visible.length === 0) {
     workEmpty.classList.remove('hidden');
@@ -1122,7 +1233,7 @@ function renderWork() {
 
   visible.forEach((act) => {
     const card = document.createElement('article');
-    card.className = 'work-card';
+    card.className = `work-card${isGeneral(act) ? ' is-general' : ''}`;
     card.dataset.id = act.id;
 
     const top = document.createElement('div');
@@ -1166,6 +1277,17 @@ function renderWork() {
     });
 
     actions.appendChild(creditBtn);
+    const status = document.createElement('div');
+    status.className = 'work-status';
+    const time = document.createElement('span');
+    time.className = 'work-status-time';
+    status.appendChild(time);
+    if (!isGeneral(act)) {
+      const percentText = document.createElement('span');
+      percentText.className = 'work-status-percent';
+      status.appendChild(percentText);
+    }
+    actions.appendChild(status);
     actions.appendChild(button);
     top.appendChild(info);
     top.appendChild(actions);
@@ -1205,15 +1327,14 @@ function renderWork() {
 
 function workMetaText(act) {
   const overtime = liveOvertime(act);
-  const logged = isGlobal(act) ? ` · logged ${formatHours(loggedSeconds(act))}` : '';
+  const logged = isGeneral(act) ? formatHours(accumulatedSeconds(act)) : '';
+  if (isGeneral(act)) return logged;
   if (isWorkFinished(act)) {
     const extra = overtime > 0 ? ` · OT ${formatCountdown(overtime)}` : '';
-    return `${act.category} · Done${extra}${logged}`;
+    return `Done${extra}`;
   }
-  if (hasSavedProgress(act)) {
-    return `${act.category} · ${formatCountdown(liveRemaining(act))} left${logged}`;
-  }
-  return `${act.category} · ${act.duration} min${logged}`;
+  if (hasSavedProgress(act)) return `${formatCountdown(liveRemaining(act))} left`;
+  return `${act.duration} min`;
 }
 
 function syncWorkCards() {
@@ -1226,6 +1347,8 @@ function syncWorkCards() {
     const countdown = card.querySelector('.work-countdown');
     const fill = card.querySelector('.work-progress-fill');
     const percentLabel = card.querySelector('.work-percent');
+    const statusTime = card.querySelector('.work-status-time');
+    const statusPercent = card.querySelector('.work-status-percent');
     const meta = card.querySelector('.work-meta');
     if (!act) return;
 
@@ -1254,6 +1377,17 @@ function syncWorkCards() {
       fill.style.width = `${percent}%`;
       percentLabel.textContent = formatPercent(percent);
     }
+    if (isGeneral(act)) {
+      if (statusTime) {
+        statusTime.classList.remove('hidden');
+        statusTime.textContent = formatCountdown(accumulatedSeconds(act));
+      }
+    } else if (statusTime && statusPercent) {
+      const started = finished || hasSavedProgress(act);
+      statusTime.classList.toggle('hidden', !started);
+      statusTime.textContent = finished ? '00:00' : formatCountdown(remaining);
+      statusPercent.textContent = formatPercent(finished ? 100 : (started ? percent : 0));
+    }
   });
 
   const ordered = [...workList.querySelectorAll('.work-card')];
@@ -1263,86 +1397,27 @@ function syncWorkCards() {
 
 // --- Stats & Breakdown Calculation ---
 function updateStats() {
-  const scoped = scopedActivities();
-  const total = scoped.length;
-  const completed = scoped.filter((act) => act.completed).length;
-  const totalMinutes = activityScope === 'global'
-    ? Math.round(scoped.reduce((sum, act) => sum + loggedSeconds(act), 0) / 60)
-    : scoped.reduce((sum, act) => sum + (Number(act.duration) || 0), 0);
+  const total = activities.length;
+  const completed = activities.filter((act) => act.completed).length;
+  const totalMinutes = activities.reduce((sum, act) => {
+    if (isGeneral(act)) return sum + Math.round(loggedSeconds(act) / 60);
+    return sum + (Number(act.duration) || 0);
+  }, 0);
   const completionRate = total === 0 ? 0 : Math.round((completed / total) * 100);
 
   statTotal.textContent = total;
   statCompleted.textContent = completed;
-  statTime.textContent = totalMinutes >= 60 
-    ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m` 
+  statTime.textContent = totalMinutes >= 60
+    ? `${Math.floor(totalMinutes / 60)}h ${totalMinutes % 60}m`
     : `${totalMinutes}m`;
   statRate.textContent = `${completionRate}%`;
-
-  const hours = Math.floor(totalMinutes / 60);
-  const remMins = totalMinutes % 60;
-  totalHoursLabel.textContent = activityScope === 'global'
-    ? `${hours}h ${remMins}m logged`
-    : `${hours}h ${remMins}m total planned`;
-
-  // Update Category Distribution Bar
-  renderDistribution(totalMinutes);
-}
-
-function renderDistribution(totalMinutes) {
-  distributionBar.innerHTML = '';
-  categoryLegend.innerHTML = '';
-
-  if (totalMinutes === 0) {
-    distributionBar.innerHTML = '<div style="width: 100%; background: var(--surface-border);"></div>';
-    categoryLegend.innerHTML = '<span>No activity time logged yet</span>';
-    return;
-  }
-
-  // Group durations by category
-  const categoryTotals = {};
-  scopedActivities().forEach((act) => {
-    const cat = act.category || 'Personal';
-    const minutes = activityScope === 'global'
-      ? Math.round(loggedSeconds(act) / 60)
-      : (Number(act.duration) || 0);
-    categoryTotals[cat] = (categoryTotals[cat] || 0) + minutes;
-  });
-
-  Object.keys(categoryTotals).forEach((cat) => {
-    const catMinutes = categoryTotals[cat];
-    const percentage = ((catMinutes / totalMinutes) * 100).toFixed(1);
-    const color = CATEGORY_COLORS[cat] || 'var(--primary)';
-
-    // Bar segment
-    const segment = document.createElement('div');
-    segment.className = 'progress-segment';
-    segment.style.width = `${percentage}%`;
-    segment.style.backgroundColor = color;
-    segment.title = `${cat}: ${catMinutes}m (${percentage}%)`;
-    distributionBar.appendChild(segment);
-
-    // Legend item
-    const legendItem = document.createElement('div');
-    legendItem.className = 'legend-item';
-
-    const dot = document.createElement('span');
-    dot.className = 'legend-dot';
-    dot.style.backgroundColor = color;
-
-    const text = document.createElement('span');
-    text.textContent = `${cat}: ${catMinutes}m (${percentage}%)`;
-
-    legendItem.appendChild(dot);
-    legendItem.appendChild(text);
-    categoryLegend.appendChild(legendItem);
-  });
 }
 
 // --- Rendering Activities ---
 function renderActivities() {
   activityList.innerHTML = '';
 
-  const filtered = scopedActivities().filter((act) => {
+  const filtered = activities.filter((act) => {
     // Filter condition
     if (currentFilter === 'active' && act.completed) return false;
     if (currentFilter === 'completed' && !act.completed) return false;
@@ -1362,7 +1437,7 @@ function renderActivities() {
 
     filtered.forEach((act) => {
       const li = document.createElement('li');
-      li.className = `activity-item ${act.completed ? 'completed' : ''}`;
+      li.className = `activity-item${act.completed ? ' completed' : ''}${isGeneral(act) ? ' is-general' : ''}`;
 
       // Left container
       const leftDiv = document.createElement('div');
@@ -1387,20 +1462,22 @@ function renderActivities() {
       const metaDiv = document.createElement('div');
       metaDiv.className = 'activity-meta';
 
-      const badge = document.createElement('span');
-      badge.className = `badge badge-${act.category}`;
-      badge.textContent = act.category;
-
-      const durationSpan = document.createElement('span');
-      if (isGlobal(act)) {
-        durationSpan.textContent = `⏱️ ${formatHours(loggedSeconds(act))} logged`;
-      } else {
-        durationSpan.textContent = hasSavedProgress(act)
-          ? `⏱️ ${formatCountdown(liveRemaining(act))} left`
-          : `⏱️ ${act.duration} min`;
+      if (!isGeneral(act)) {
+        const kindPill = document.createElement('span');
+        kindPill.className = 'kind-pill is-daily';
+        kindPill.textContent = 'Daily';
+        metaDiv.appendChild(kindPill);
       }
 
-      metaDiv.appendChild(badge);
+      const durationSpan = document.createElement('span');
+      if (isGeneral(act)) {
+        durationSpan.textContent = `⏱️ ${formatHours(accumulatedSeconds(act))} logged`;
+      } else if (!hasSavedProgress(act)) {
+        durationSpan.textContent = '⏱️ 0%';
+      } else {
+        durationSpan.textContent = `⏱️ ${formatCountdown(liveRemaining(act))} left`;
+      }
+
       metaDiv.appendChild(durationSpan);
 
       infoDiv.appendChild(titleSpan);
@@ -1531,9 +1608,12 @@ function formatDayLabel(key) {
 }
 
 function entriesForDate(key) {
-  const activityEntries = (history[key] || []).map((item) => ({ ...item, kind: item.kind || (item.scope === 'global' ? 'Global' : 'Activity') }));
+  const activityEntries = (history[key] || []).map((item) => ({
+    ...item,
+    kind: item.kind || (item.scope === 'general' || item.scope === 'global' ? 'General' : 'Activity')
+  }));
   const seen = new Set(activityEntries.map((item) => item.id));
-  activities.filter(isGlobal).forEach((act) => {
+  activities.filter(isGeneral).forEach((act) => {
     const seconds = (act.sessions || []).filter((session) => session.date === key).reduce((sum, session) => sum + (Number(session.seconds) || 0), 0);
     if (seconds <= 0 || seen.has(act.id)) return;
     activityEntries.push({
@@ -1541,7 +1621,7 @@ function entriesForDate(key) {
       title: act.title,
       category: act.category,
       duration: Math.max(1, Math.round(seconds / 60)),
-      kind: 'Global'
+      kind: 'General'
     });
   });
   const todoEntries = todos
@@ -1659,12 +1739,6 @@ function renderHistoryDetail() {
     kind.className = 'history-kind';
     kind.textContent = entry.kind;
     meta.appendChild(kind);
-    if (entry.category) {
-      const badge = document.createElement('span');
-      badge.className = `badge badge-${entry.category}`;
-      badge.textContent = entry.category;
-      meta.appendChild(badge);
-    }
     if (entry.duration) {
       const duration = document.createElement('span');
       duration.textContent = `${entry.duration} min`;

@@ -24,6 +24,9 @@
   --cat-study: #f59e0b;
   --cat-creative: #a855f7;
   --cat-personal: #10b981;
+  --general: #c2410c;
+  --general-bg: #fff7ed;
+  --general-border: #fdba74;
 }
 
 [data-theme="dark"] {
@@ -43,6 +46,9 @@
   --cat-study: #fbbf24;
   --cat-creative: #c084fc;
   --cat-personal: #34d399;
+  --general: #fbbf24;
+  --general-bg: rgba(251, 191, 36, 0.16);
+  --general-border: #d97706;
 }
 
 * {
@@ -159,66 +165,6 @@ body {
   font-size: 1.65rem;
   font-weight: 700;
   color: var(--primary);
-}
-
-/* Category Distribution Card */
-.distribution-card {
-  display: flex;
-  flex-direction: column;
-  gap: 0.85rem;
-}
-
-.dist-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  font-size: 0.85rem;
-}
-
-.dist-title {
-  font-weight: 600;
-  color: var(--text-main);
-}
-
-.dist-total {
-  color: var(--text-muted);
-  font-size: 0.8rem;
-}
-
-.progress-bar-container {
-  display: flex;
-  height: 12px;
-  width: 100%;
-  background: var(--bg-color);
-  border-radius: 999px;
-  overflow: hidden;
-  border: 1px solid var(--surface-border);
-}
-
-.progress-segment {
-  height: 100%;
-  transition: width 0.3s ease;
-}
-
-.category-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.25rem;
-  font-size: 0.78rem;
-  color: var(--text-muted);
-}
-
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 0.35rem;
-}
-
-.legend-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  display: inline-block;
 }
 
 /* Timer Widget */
@@ -422,7 +368,16 @@ select:focus {
 .duration-chips {
   display: flex;
   gap: 0.4rem;
-  margin-top: 0.3rem;
+  margin-top: 0.55rem;
+}
+
+.duration-fields.is-disabled {
+  opacity: 0.4;
+}
+
+.duration-fields.is-disabled input,
+.duration-fields.is-disabled button {
+  cursor: not-allowed;
 }
 
 .preset-chip {
@@ -555,6 +510,35 @@ select:focus {
 .activity-item.completed .activity-title {
   text-decoration: line-through;
   color: var(--text-muted);
+}
+
+.activity-item.is-general,
+.work-card.is-general {
+  background: var(--general-bg);
+  border-color: var(--general-border);
+  box-shadow: inset 5px 0 0 var(--general);
+}
+
+.work-card.is-general.is-running {
+  box-shadow: inset 5px 0 0 var(--general), 0 0 0 3px rgba(194, 65, 12, 0.22);
+}
+
+.kind-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  background: var(--general);
+  color: #fff7ed;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.kind-pill.is-daily {
+  background: var(--primary-light);
+  color: var(--primary);
 }
 
 .activity-left {
@@ -988,6 +972,26 @@ select:focus {
   flex-shrink: 0;
 }
 
+.work-status {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  min-width: 3.4rem;
+  line-height: 1.05;
+}
+
+.work-status-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.work-status-percent {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
 .work-credit {
   background: var(--surface-color);
   border: 1px solid var(--surface-border);
@@ -1214,4 +1218,60 @@ select:focus {
   .timer-time {
     font-size: 2.75rem;
   }
+}
+
+.work-menu-btn {
+  display: none;
+}
+
+body.work-focus .app-header,
+body.work-focus .view-tabs,
+body.work-focus .app-footer,
+body.work-focus .work-intro,
+body.work-focus .work-meta,
+body.work-focus .work-session,
+body.work-focus .work-credit,
+body.work-focus .work-check {
+  display: none !important;
+}
+
+body.work-focus .work-menu-btn {
+  display: block;
+  position: fixed;
+  top: 0.4rem;
+  right: 0.6rem;
+  z-index: 20;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.5rem;
+}
+
+body.work-focus.work-chrome .app-header {
+  display: flex !important;
+}
+
+body.work-focus.work-chrome .view-tabs {
+  display: flex !important;
+}
+
+body.work-focus.work-chrome .app-footer {
+  display: block !important;
+}
+
+body.work-focus .work-card {
+  padding: 0.85rem 1rem;
+}
+
+body.work-focus .work-card-top {
+  align-items: center;
+}
+
+body.work-focus .app-container {
+  gap: 0.75rem;
 }
