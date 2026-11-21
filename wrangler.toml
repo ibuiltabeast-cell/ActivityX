@@ -1,3 +1,7 @@
 name = "activity-tracker"
 compatibility_date = "2024-11-01"
 pages_build_output_dir = "public"
+
+[[kv_namespaces]]
+binding = "ACTIVITIES_KV"
+id = "9666c52a59eb4cc99ae2179abc8cadaa"

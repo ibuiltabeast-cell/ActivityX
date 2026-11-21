@@ -29,6 +29,23 @@
       </div>
     </header>
 
+    <div class="view-bar">
+      <nav class="view-tabs" aria-label="Views">
+        <button type="button" class="view-tab active" data-view="tracker">Tracker</button>
+        <button type="button" class="view-tab" data-view="work">WORK</button>
+        <button type="button" class="view-tab" data-view="todo">To-do</button>
+        <button type="button" class="view-tab" data-view="history">History</button>
+      </nav>
+      <label class="scope-switch">
+        <span class="scope-switch-label">View</span>
+        <select id="scopeSelect" aria-label="Activity set">
+          <option value="daily">Daily Work</option>
+          <option value="global">Global Activities</option>
+        </select>
+      </label>
+    </div>
+
+    <div id="trackerView">
     <!-- Stats Overview -->
     <section class="stats-grid">
       <div class="stat-card">
@@ -36,11 +53,11 @@
         <span class="stat-value" id="statTotal">0</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">Completed</span>
+        <span class="stat-label" id="statCompletedLabel">Done today</span>
         <span class="stat-value" id="statCompleted">0</span>
       </div>
       <div class="stat-card">
-        <span class="stat-label">Total Time</span>
+        <span class="stat-label" id="statTimeLabel">Total Time</span>
         <span class="stat-value" id="statTime">0m</span>
       </div>
       <div class="stat-card">
@@ -91,7 +108,8 @@
     <main class="main-content">
       <!-- Activity Creation Form -->
       <section class="card form-card">
-        <h2>Log New Activity</h2>
+        <h2 id="formHeading">Add daily activity</h2>
+        <p class="section-note" id="formNote">Activities repeat every day. Checking one off records it for today, then it resets overnight.</p>
         <form id="activityForm">
           <div class="form-group">
             <label for="activityTitle">Activity Name</label>
@@ -126,7 +144,7 @@
           </div>
 
           <button type="submit" class="primary-btn">
-            <span>+ Add Activity</span>
+            <span id="formSubmitLabel">+ Add daily activity</span>
           </button>
         </form>
       </section>
@@ -134,7 +152,7 @@
       <!-- Activity List Section -->
       <section class="card list-card">
         <div class="list-header">
-          <h2>Your Activities</h2>
+          <h2 id="listHeading">Daily</h2>
           <div class="controls-bar">
             <!-- Search -->
             <div class="search-box">
@@ -165,7 +183,7 @@
         <!-- List Action Bar (Clear completed, Export, Import) -->
         <div class="list-actions-bar">
           <div class="action-buttons-left">
-            <button id="clearCompletedBtn" class="text-action-btn">Clear Completed</button>
+            <button id="clearCompletedBtn" class="text-action-btn">Reset today</button>
           </div>
           <div class="action-buttons-right">
             <button id="exportBtn" class="text-action-btn" title="Export activities to JSON">📥 Export</button>
@@ -177,6 +195,67 @@
         </div>
       </section>
     </main>
+    </div>
+
+    <section id="todoView" class="work-view hidden" aria-label="To-do">
+      <div class="work-intro">
+        <h2>To-do</h2>
+        <p>One-off tasks. They stay on the list until you finish or delete them.</p>
+      </div>
+      <form id="todoForm" class="todo-form">
+        <input type="text" id="todoTitle" placeholder="Add a to-do..." required autocomplete="off" />
+        <button type="submit" class="primary-btn">Add</button>
+      </form>
+      <ul id="todoList" class="activity-list"></ul>
+      <div id="todoEmpty" class="empty-state hidden">
+        <div class="empty-icon">☐</div>
+        <p class="empty-title">No to-dos yet</p>
+        <p class="empty-desc">Add something you want to get done.</p>
+      </div>
+    </section>
+
+    <section id="historyView" class="work-view hidden" aria-label="History">
+      <div class="card week-summary-card">
+        <div class="week-summary-header">
+          <h2>Previous week</h2>
+          <span id="weekRangeLabel" class="week-range"></span>
+        </div>
+        <div id="weekSummary" class="week-summary"></div>
+      </div>
+      <div class="card calendar-card">
+        <div class="calendar-header">
+          <button type="button" id="calendarPrev" class="calendar-nav" aria-label="Previous month">‹</button>
+          <h2 id="calendarLabel">Month</h2>
+          <button type="button" id="calendarNext" class="calendar-nav" aria-label="Next month">›</button>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+        </div>
+        <div id="calendarGrid" class="calendar-grid"></div>
+      </div>
+      <div class="card history-detail">
+        <h2 id="historyDateLabel">Today</h2>
+        <ul id="historyList" class="activity-list"></ul>
+        <div id="historyEmpty" class="empty-state hidden">
+          <div class="empty-icon">📅</div>
+          <p class="empty-title">Nothing finished</p>
+          <p class="empty-desc">Completed activities and to-dos for this day will show up here.</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="workView" class="work-view hidden" aria-label="WORK">
+      <div class="work-intro">
+        <h2>WORK</h2>
+        <p>Start an activity. The countdown and progress bar run until the planned time is finished.</p>
+      </div>
+      <div id="workList" class="work-list"></div>
+      <div id="workEmpty" class="empty-state hidden">
+        <div class="empty-icon">✓</div>
+        <p class="empty-title">Nothing to work on</p>
+        <p class="empty-desc">Add an activity on the Tracker tab, then come back here to start it.</p>
+      </div>
+    </section>
 
     <!-- Footer -->
     <footer class="app-footer">

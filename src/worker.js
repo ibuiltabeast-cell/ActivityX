@@ -1,6 +1,8 @@
 /**
- * Cloudflare Worker handler with Static Assets and optional KV Cloud Sync
+ * Cloudflare Worker handler with Static Assets and KV cloud sync.
  */
+
+import { handleActivitiesRequest } from './activitiesStore.js';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -36,77 +38,8 @@ export default {
       );
     }
 
-    // Cloudflare KV Cloud Sync API: GET /api/activities
-    if (url.pathname === '/api/activities' && request.method === 'GET') {
-      if (!env.ACTIVITIES_KV) {
-        return new Response(
-          JSON.stringify({
-            synced: false,
-            message: 'KV namespace not bound. Local storage will be used.'
-          }),
-          {
-            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
-          }
-        );
-      }
-
-      const stored = await env.ACTIVITIES_KV.get('user_activities', 'json');
-      return new Response(
-        JSON.stringify({
-          synced: true,
-          data: stored || []
-        }),
-        {
-          headers: {
-            ...CORS_HEADERS,
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-cache'
-          }
-        }
-      );
-    }
-
-    // Cloudflare KV Cloud Sync API: POST /api/activities
-    if (url.pathname === '/api/activities' && request.method === 'POST') {
-      if (!env.ACTIVITIES_KV) {
-        return new Response(
-          JSON.stringify({
-            synced: false,
-            error: 'ACTIVITIES_KV binding is not configured in wrangler.toml'
-          }),
-          {
-            status: 400,
-            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
-          }
-        );
-      }
-
-      try {
-        const payload = await request.json();
-        if (!Array.isArray(payload)) {
-          return new Response(
-            JSON.stringify({ error: 'Payload must be an array of activities' }),
-            { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-          );
-        }
-
-        await env.ACTIVITIES_KV.put('user_activities', JSON.stringify(payload));
-        return new Response(
-          JSON.stringify({
-            synced: true,
-            count: payload.length,
-            updatedAt: new Date().toISOString()
-          }),
-          {
-            headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
-          }
-        );
-      } catch (err) {
-        return new Response(
-          JSON.stringify({ error: 'Invalid JSON payload', details: err.message }),
-          { status: 400, headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' } }
-        );
-      }
+    if (url.pathname === '/api/activities') {
+      return handleActivitiesRequest(request, env);
     }
 
     // Serve static frontend assets from ASSETS binding
